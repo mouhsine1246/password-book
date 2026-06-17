@@ -41,15 +41,15 @@ def generer_mot_de_passe(longueur_mot_de_passe):
 # Chiffre un mot de passe avec Fernet et le sauvegarde dans password.json
 def sauvegarder_mot_de_passe(service,mot_de_passe,cle_fernet):
     if os.path.exists("password.json"):
-        with open("password.json", "r") as f:
-            data = json.load(f)
+        with open("password.json", "r") as file:
+            data = json.load(file)
     else:
         data = {}
     fernet = Fernet(cle_fernet)
     mot_de_passe_chiffre = fernet.encrypt(mot_de_passe.encode("utf-8")).decode()
     data[service] = mot_de_passe_chiffre
-    with open("password.json", "w") as f:
-        json.dump(data, f, indent=4)
+    with open("password.json", "w") as file:
+        json.dump(data, file, indent=4)
 
 # Génére ou charge la clé de chiffrement Fernet depuis cle.key
 def generer_cle_chiffrement():
