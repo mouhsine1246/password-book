@@ -5,6 +5,10 @@ import os
 import json
 import getpass
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.backends import default_backend
+import base64
 
 # Hache un mot de passe avec SHA-256 et retourne le resultat en hexadécimal
 def hachage(mot_de_passe):
@@ -51,19 +55,20 @@ def sauvegarder_mot_de_passe(service,mot_de_passe,cle_fernet):
     with open("password.json", "w") as file:
         json.dump(data, file, indent=4)
 
-# Génére ou charge la clé de chiffrement Fernet depuis cle.key
-def generer_cle_chiffrement():
-    key = None
-    if not os.path.exists("cle.key"):
-        key = Fernet.generate_key()
-        with open("cle.key", "wb") as file:
-            file.write(key)
-    else:
-        with open("cle.key", "rb") as file:
-            key = file.read()
-    return key
+# Dérive une clé Fernet depuis le mot de passe maître et le sel
+def deriver_cle(mot_de_passe, salt):
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=salt,
+        iterations=100000,
+        backend=default_backend()
+    )
+    return base64.urlsafe_b64encode(kdf.derive(mot_de_passe.encode()))
 
-# Vérifie si c'est la premiére utilisation - Crée le mot de passe maître si nécessaire
+sel = None
+
+# Vérifie si c'est la première utilisation - Crée le mot de passe maître si nécessaire
 if not os.path.exists("master.txt"):
     print("\nChoisissez un mot de passe fort pour protéger votre gestionnaire.")
     mot_de_passe_maitre = gerer_erreur_input()
@@ -71,9 +76,12 @@ if not os.path.exists("master.txt"):
     hash_maitre = hachage(mot_de_passe_maitre)
     with open("master.txt", "w") as file:
         file.write(hash_maitre)
-
-# Charge ou génére la clé de chiffrement Fernet
-cle = generer_cle_chiffrement()
+    sel = os.urandom(16)
+    with open("sel.bin", "wb") as file:
+        file.write(sel)
+else:
+    with open("sel.bin", "rb") as file:
+        sel = file.read()
 
 # Boucle d'authentification - Bloque l'accès jusqu'au bon mot de passe
 while True:
@@ -83,8 +91,9 @@ while True:
     with open("master.txt", "r") as file:
         contenu = file.read()
     if hash_a_verifier != contenu:
-        print("Le mot de passe est incorrecte")
+        print("Le mot de passe est incorrect")
     else:
+        cle = deriver_cle(demander_mot_de_passe, sel)
         break
 
 # Menu principal - Tourne en boucle jusqu'à ce que l'utilisateur quitte
@@ -109,15 +118,40 @@ while True:
         if not os.path.exists("password.json"):
             print("Aucun mot de passe enregistré.")
         else:
-            with open("password.json", "r") as file:
-                donnees = json.load(file)
-            for service , mot_de_passe_chiffre in donnees.items():
+            print("1 - Afficher tous les mots de passe")
+            print("2 - Chercher un service spécifique")
+            reponse = input("Votre choix: ")
+            if reponse == "1":
+                with open("password.json", "r") as file:
+                    donnees = json.load(file)
                 f = Fernet(cle)
-                mot_de_passe_dechiffre = f.decrypt(mot_de_passe_chiffre.encode()).decode()
-                print(service,":",mot_de_passe_dechiffre)
+                for service , mot_de_passe_chiffre in donnees.items():
+                    mot_de_passe_dechiffre = f.decrypt(mot_de_passe_chiffre.encode()).decode()
+                    print(service,":",mot_de_passe_dechiffre)
+            elif reponse == "2":
+                service_specifique = input("Le nom du service: ").lower()
+                trouve = False
+                with open("password.json", "r") as file:
+                    donnees = json.load(file)
+                f = Fernet(cle)
+                for service, mot_de_passe_chiffre in donnees.items():
+                    if service == service_specifique:
+                        trouve = True
+                        mot_de_passe_dechiffre = f.decrypt(mot_de_passe_chiffre.encode()).decode()
+                        print(service,":",mot_de_passe_dechiffre)
+                if not trouve:
+                    print("ERREUR: service invalide")
     elif choix == "3":
+        print("Entrez d'abord votre mot de passe actuel.")
+        ancien = gerer_erreur_input()
+        with open("master.txt", "r") as file:
+            contenu = file.read()
+        if hachage(ancien) != contenu:
+            print("Mot de passe incorrect.")
+            continue
         print("\nChoisissez un mot de passe fort pour protéger votre gestionnaire.")
         modifier_mot_de_passe_maitre = gerer_erreur_input()
+        cle = deriver_cle(modifier_mot_de_passe_maitre, sel)
         print("Mot de passe modifié avec succès")
         hash_modifier = hachage(modifier_mot_de_passe_maitre)
         with open("master.txt", "w") as file:
@@ -130,11 +164,16 @@ while True:
             with open("password.json", "r") as file:
                 donnees = json.load(file)
             if supprimer_service in donnees:
-                del donnees[supprimer_service]
-                with open("password.json", "w") as file:
-                    json.dump(donnees, file, indent=4)
-                print("Service supprimé avec succès")
+                confirmation = gerer_erreur_service(f"Confirmer la suppression de '{supprimer_service}' ? (oui/non): ")
+                if confirmation.lower() != "oui":
+                    print("Suppression annulée.")
+                else:
+                    del donnees[supprimer_service]
+                    with open("password.json", "w") as file:
+                        json.dump(donnees, file, indent=4)
+                    print("Service supprimé avec succès")
             else:
                 print("Service introuvable")
     elif choix == "5":
         break
+    print("\n" + "=" * 40)
