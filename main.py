@@ -101,7 +101,7 @@ while True:
     print("__WELCOME TO THE PASSWORD BOOK__\n")
     print("1 - Générer mot de passe")
     print("2 - Afficher mot de passe")
-    print("3 - Modifier mot de passe maitre")
+    print("3 - Modifier mot de passe maître")
     print("4 - Supprimer mot de passe")
     print("5 - Quitter\n")
     choix = ""
@@ -120,7 +120,11 @@ while True:
         else:
             print("1 - Afficher tous les mots de passe")
             print("2 - Chercher un service spécifique")
-            reponse = input("Votre choix: ")
+            reponse = ""
+            while reponse not in ["1", "2"]:
+                reponse = input("Votre choix: ")
+                if reponse not in ["1", "2"]:
+                    print("ERREUR: choix invalide")
             if reponse == "1":
                 with open("password.json", "r") as file:
                     donnees = json.load(file)
@@ -129,7 +133,7 @@ while True:
                     mot_de_passe_dechiffre = f.decrypt(mot_de_passe_chiffre.encode()).decode()
                     print(service,":",mot_de_passe_dechiffre)
             elif reponse == "2":
-                service_specifique = input("Le nom du service: ").lower()
+                service_specifique = gerer_erreur_service("Le nom du service: ").lower()
                 trouve = False
                 with open("password.json", "r") as file:
                     donnees = json.load(file)
@@ -164,8 +168,8 @@ while True:
             with open("password.json", "r") as file:
                 donnees = json.load(file)
             if supprimer_service in donnees:
-                confirmation = gerer_erreur_service(f"Confirmer la suppression de '{supprimer_service}' ? (oui/non): ")
-                if confirmation.lower() != "oui":
+                confirmation = gerer_erreur_service(f"Confirmer la suppression de '{supprimer_service}' ? (Y/N): ").lower()
+                if confirmation.lower() != "y":
                     print("Suppression annulée.")
                 else:
                     del donnees[supprimer_service]
