@@ -88,4 +88,4 @@ Ensuite, ce mot de passe sera demandé à chaque lancement pour accéder au gest
 
 ## 👤 Auteur
 
-Développé par **Ibrahima Diallo** — projet personnel dans le cadre de l'apprentissage de la cybersécurité.
+Développé par **R30NI3** — projet personnel dans le cadre de l'apprentissage de la cybersécurité.
